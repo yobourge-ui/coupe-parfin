@@ -477,6 +477,7 @@ body.botturn #modalBox .cbtns::before{content:"L’ordinateur joue…";color:#FF
     <div class="casetip" id="caseTip" hidden role="status"></div>
     <div class="turnban" id="turnBan" hidden aria-live="polite"></div>
     <div class="zoombar" role="toolbar" aria-label="Vue du plateau">
+      <button type="button" id="zFull" aria-label="Plein écran" title="Plein écran" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button type="button" id="zMe" aria-label="Recentrer sur le pion actif" title="Recentrer sur le pion actif"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button type="button" id="zIn" aria-label="Zoomer" title="Zoomer">+</button><button type="button" id="zOut" aria-label="Dézoomer" title="Dézoomer">−</button><button type="button" id="zFit" aria-label="Voir tout le plateau" title="Voir tout le plateau"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
     </div>
   </div>
@@ -518,6 +519,7 @@ body.botturn #modalBox .cbtns::before{content:"L’ordinateur joue…";color:#FF
         <button class="btn" type="button" id="newBtn">Nouvelle partie</button>
         <button class="btn ghost" type="button" id="soundBtn2">Son : oui</button>
         <button class="btn ghost" type="button" id="softBtn">Couleurs du plateau : douces</button>
+        <button class="btn ghost" type="button" id="camBtn">Zoom qui suit le pion : oui</button>
         <button class="btn ghost" type="button" id="editBtn" aria-pressed="false">Régler les cases du plateau</button>
         <p class="note">La partie en cours est enregistrée automatiquement sur cet appareil.</p>
       </div>
@@ -755,8 +757,19 @@ const applyVB=()=>{VB.w=Math.max(BOARD.w/5,Math.min(BOARD.w,VB.w));VB.x=Math.max
 const toBoard=(cx,cy)=>{const r=svg.getBoundingClientRect();return[VB.x+(cx-r.left)/r.width*VB.w,VB.y+(cy-r.top)/r.height*VB.w*BOARD.h/BOARD.w]};
 function zoomAt(f,cx,cy){const r=svg.getBoundingClientRect();if(cx==null){cx=r.left+r.width/2;cy=r.top+r.height/2}
   const [bx,by]=toBoard(cx,cy),nw=Math.max(BOARD.w/5,Math.min(BOARD.w,VB.w/f));VB.x=bx-(cx-r.left)/r.width*nw;VB.y=by-(cy-r.top)/r.height*nw*BOARD.h/BOARD.w;VB.w=nw;applyVB()}
-function focusOn(x,y){if(VB.w>=BOARD.w-1)return;VB.x=x-VB.w/2;VB.y=y-VB.w*BOARD.h/BOARD.w/2;applyVB()}
+let vbAnim=0;
+function animVB(x,y,w,ms){cancelAnimationFrame(vbAnim);const a={...VB},t0=performance.now();
+  if(ms<=0){VB.x=x;VB.y=y;VB.w=w;applyVB();return Promise.resolve()}
+  return new Promise(res=>{const f=t=>{const k=Math.min(1,(t-t0)/ms),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+    VB.w=a.w+(w-a.w)*e;VB.x=a.x+(x-a.x)*e;VB.y=a.y+(y-a.y)*e;applyVB();if(k<1)vbAnim=requestAnimationFrame(f);else res()};vbAnim=requestAnimationFrame(f)})}
+function focusOn(x,y,ms=0){if(VB.w>=BOARD.w-1)return;const h=VB.w*BOARD.h/BOARD.w;return animVB(x-VB.w/2,y-h/2,VB.w,ms)}
+/* Caméra : zoome sur le pion pendant qu'il avance, puis revient à tout le plateau */
+let camOn=true;try{camOn=localStorage.getItem('coupe-parfin-camera')!=='0'}catch(e){}
+const CAM={auto:false};
+async function camStart(i){if(!camOn||reduce||VB.w<BOARD.w-1)return;CAM.auto=true;const [x,y]=POS[i]||POS[0],w=BOARD.w/2.3;await animVB(x-w/2,y-w/2,w,550)}
+async function camEnd(){if(!CAM.auto)return;CAM.auto=false;await sleep(500);await animVB(0,0,BOARD.w,650)}
 document.getElementById('zIn').addEventListener('click',()=>zoomAt(1.4));
+{const fb=document.getElementById('zFull'),de=document.documentElement;if(document.fullscreenEnabled||document.webkitFullscreenEnabled){fb.hidden=false;fb.addEventListener('click',()=>{const on=document.fullscreenElement||document.webkitFullscreenElement;if(on)(document.exitFullscreen||document.webkitExitFullscreen).call(document);else(de.requestFullscreen||de.webkitRequestFullscreen).call(de)})}}
 document.getElementById('zOut').addEventListener('click',()=>zoomAt(1/1.4));
 document.getElementById('zFit').addEventListener('click',()=>{VB.x=0;VB.y=0;VB.w=BOARD.w;applyVB()});
 svg.addEventListener('wheel',e=>{if(!e.ctrlKey&&VB.w>=BOARD.w-1&&e.deltaY>0)return;e.preventDefault();zoomAt(e.deltaY<0?1.15:1/1.15,e.clientX,e.clientY)},{passive:false});
@@ -1643,6 +1656,8 @@ document.getElementById('newBtn').addEventListener('click',closeDrawer);
 document.getElementById('editBtn').addEventListener('click',closeDrawer);
 let softBoard=true;try{softBoard=localStorage.getItem('coupe-parfin-doux')!=='0'}catch(e){}
 function applySoft(){const im=document.getElementById('boardImg');if(im){if(softBoard)im.setAttribute('filter','url(#softBoard)');else im.removeAttribute('filter')}document.getElementById('softBtn').textContent='Couleurs du plateau : '+(softBoard?'douces':'vives')}
+const camLbl=()=>{document.getElementById('camBtn').textContent='Zoom qui suit le pion : '+(camOn?'oui':'non')};camLbl();
+document.getElementById('camBtn').addEventListener('click',()=>{camOn=!camOn;try{localStorage.setItem('coupe-parfin-camera',camOn?'1':'0')}catch(e){}camLbl()});
 document.getElementById('softBtn').addEventListener('click',()=>{softBoard=!softBoard;try{localStorage.setItem('coupe-parfin-doux',softBoard?'1':'0')}catch(e){}applySoft()});
 applySoft();
 document.getElementById('zMe').addEventListener('click',()=>{if(!S)return;const [x,y]=POS[cur().pos]||POS[0];if(VB.w>=BOARD.w-1)VB.w=BOARD.w/2.4;VB.x=x-VB.w/2;VB.y=y-VB.w/2;applyVB()});
@@ -1654,10 +1669,10 @@ async function animDie(d){
   el.classList.remove('roll');
 }
 const STEP_MS=330,ARRIVE_MS=900;
-async function walk(p,to){while(p.pos<to){p.pos++;renderPawns();focusOn(...POS[p.pos]);beep(620,.03,.025);await sleep(STEP_MS)}}
+async function walk(p,to){await camStart(p.pos);while(p.pos<to){p.pos++;renderPawns();focusOn(...POS[p.pos],STEP_MS*.9);beep(620,.03,.025);await sleep(STEP_MS)}}
 async function arrive(i){const g=svg.querySelector(`.case[data-i="${i}"]`);select(i);if(g){g.classList.remove('arrive');void g.getBBox();g.classList.add('arrive');setTimeout(()=>g.classList.remove('arrive'),1900)}beep(880,.08,.04);await sleep(ARRIVE_MS)}
 async function moveAndLand(p,to,text){
-  renderTurn();lockTurn();await walk(p,to);await arrive(p.pos);
+  renderTurn();lockTurn();await walk(p,to);await arrive(p.pos);await camEnd();
   const land=landing(p.pos);S.msg=text+(land?' '+land:'');if(S.phase!=='action')S.phase='done';
   select(p.pos);save();render();if(S.phase==='action')openModal();
 }
@@ -2070,7 +2085,7 @@ async function applyRemote(st,force){
       await animateArrow(pd.from||0,pd.to??ang);pd.result=res;pd.angle=ang;chime(res!=='hors');
     }
     if(movers.length){const keep=S.pending,ph=S.phase;S.pending=null;closeModal();render();
-      for(const [k,,b] of movers){while(S.players[k].pos<b){S.players[k].pos++;renderPawns();focusOn(...POS[S.players[k].pos]);beep(620,.03,.02);await sleep(STEP_MS)}await arrive(b)}
+      for(const [k,,b] of movers){await camStart(S.players[k].pos);while(S.players[k].pos<b){S.players[k].pos++;renderPawns();focusOn(...POS[S.players[k].pos],STEP_MS*.9);beep(620,.03,.02);await sleep(STEP_MS)}await arrive(b);await camEnd()}
       S.pending=keep;S.phase=ph;select(S.players[movers[movers.length-1][0]].pos)}
   }
   render();
